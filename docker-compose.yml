@@ -1,0 +1,46 @@
+# Local sandbox: Oracle as the source, Silo (a community MinIO fork) as a stand-in for S3.
+# Passwords come from .env (see .env.example); nothing secret is stored in this file.
+services:
+  oracle:
+    image: gvenzl/oracle-free:23-slim      # free Oracle, ~2 GB image, needs ~4 GB RAM
+    container_name: migrator-oracle
+    environment:
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:?Set ORACLE_PASSWORD in .env}
+      APP_USER: migrator
+      APP_USER_PASSWORD: ${ORACLE_APP_PASSWORD:?Set ORACLE_APP_PASSWORD in .env}
+    ports:
+      - "1521:1521"
+    volumes:
+      - oracle-data:/opt/oracle/oradata
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+
+  minio:
+    image: pgsty/silo:RELEASE.2026-10-15T00-00-00Z   # community MinIO fork; minio/minio was removed from Docker Hub
+    container_name: migrator-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USER:?Set MINIO_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?Set MINIO_PASSWORD in .env}
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # web console
+    volumes:
+      - minio-data:/data
+
+  minio-init:
+    image: pgsty/silo:RELEASE.2026-10-15T00-00-00Z   # same image, includes the mc client
+    depends_on: [minio]
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 ${MINIO_USER:?Set MINIO_USER in .env} ${MINIO_PASSWORD:?Set MINIO_PASSWORD in .env}; do sleep 2; done;
+      mc mb --ignore-existing local/migration-lake;
+      exit 0;
+      "
+
+volumes:
+  oracle-data:
+  minio-data:

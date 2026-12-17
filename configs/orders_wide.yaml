@@ -1,0 +1,43 @@
+# One file per table. This is the only thing you edit to migrate a new table.
+source:
+  host_env: ORACLE_HOST
+  port_env: ORACLE_PORT
+  service_env: ORACLE_SERVICE
+  user_env: ORACLE_USER
+  password_env: ORACLE_APP_PASSWORD
+  schema: MIGRATOR
+  table: ORDERS_WIDE
+
+partitioning:
+  strategy: rowid_hash      # rowid_hash | none
+  num_partitions: 4         # 4 was fastest on a 4-core Mac (see docs/benchmarks.md)
+  fetch_size: 10000
+
+target:
+  endpoint_env: S3_ENDPOINT
+  access_key_env: S3_ACCESS_KEY
+  secret_key_env: S3_SECRET_KEY
+  bucket: migration-lake
+  prefix: raw/orders_wide   # where the slices land (the staging area when format is iceberg)
+  format: iceberg           # parquet | iceberg
+  iceberg:                  # used only when format is iceberg
+    catalog: lake           # Spark's name for the table registry
+    warehouse_prefix: iceberg   # tables live under s3a://migration-lake/iceberg/
+    namespace: migration    # like a schema/database name
+    table: orders_wide      # final name: lake.migration.orders_wide
+  compression: snappy
+  mode: overwrite           # overwrite | errorifexists; applies when a fresh run starts
+
+validation:
+  enabled: true             # run reconciliation after every migration
+  float_tolerance: 1.0e-9   # relative tolerance, only for FLOAT/DOUBLE columns
+  report_dir: reports       # JSON reports are saved here
+
+execution:
+  state_dir: state          # progress files live here, e.g. state/orders_wide.json
+  max_parallel_slices: 4    # slices copied at the same time (each is its own Spark job)
+
+spark:
+  master: "local[4]"
+  driver_memory: 2g         # the limit that matters when running locally (default would be 1g)
+  executor_memory: 2g       # only used on a cluster such as EMR

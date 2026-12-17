@@ -1,0 +1,46 @@
+# Real AWS S3 run. Same tool, different target: a small table (ORDERS_AWS) goes to your own
+# private S3 bucket in Mumbai (ap-south-1). Edit ONE line below: bucket.
+source:
+  host_env: ORACLE_HOST
+  port_env: ORACLE_PORT
+  service_env: ORACLE_SERVICE
+  user_env: ORACLE_USER
+  password_env: ORACLE_APP_PASSWORD
+  schema: MIGRATOR
+  table: ORDERS_AWS         # a separate 1M-row table, so the upload stays small and quick
+
+partitioning:
+  strategy: rowid_hash
+  num_partitions: 4
+  fetch_size: 10000
+
+target:
+  endpoint_env: AWS_S3_ENDPOINT          # https://s3.ap-south-1.amazonaws.com
+  access_key_env: AWS_ACCESS_KEY_ID      # keys of the restricted IAM user, from .env
+  secret_key_env: AWS_SECRET_ACCESS_KEY
+  bucket: mangesh-migration-lake-2026       # your bucket name, e.g. mangesh-migration-lake-2026
+  region: ap-south-1
+  path_style_access: false  # real S3 uses bucket-in-hostname URLs
+  prefix: raw/orders_aws
+  format: iceberg
+  iceberg:
+    catalog: lake
+    warehouse_prefix: iceberg
+    namespace: migration
+    table: orders_aws       # final name: lake.migration.orders_aws
+  compression: snappy
+  mode: overwrite
+
+validation:
+  enabled: true
+  float_tolerance: 1.0e-9
+  report_dir: reports
+
+execution:
+  state_dir: state
+  max_parallel_slices: 4
+
+spark:
+  master: "local[4]"
+  driver_memory: 2g
+  executor_memory: 2g

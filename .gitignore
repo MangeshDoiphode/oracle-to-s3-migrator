@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+jars/
+spark-warehouse/
+reports/*.json
+state/
+airflow_home/
+.venv-airflow/
